@@ -1,0 +1,52 @@
+# Race / drivers to replay. SPEED=0 means "as fast as possible", SPEED=10 is 10x race time.
+SESSION ?= 9590
+DRIVERS ?= 16,81
+SPEED   ?= 0
+export HOST_UID := $(shell id -u)
+export HOST_GID := $(shell id -g)
+COMPOSE = docker compose
+RUN = $(COMPOSE) run --rm
+
+.PHONY: demo up fetch replay status test test-unit test-integration lint accept down clean
+
+demo: up fetch replay status
+	@echo "Dashboard: http://localhost:3001/d/f1-compare"
+
+up:
+	$(COMPOSE) up -d --build --wait kafka db consumer grafana
+
+fetch:
+	@mkdir -p data
+	$(RUN) fetch python -m f1tp.fetch --session $(SESSION) --drivers $(DRIVERS)
+
+replay:
+	$(RUN) replay python -m f1tp.replay --session $(SESSION) --drivers $(DRIVERS) --speed $(SPEED)
+
+status:
+	$(RUN) status
+
+# Phase 1 acceptance: replaying twice must not change row counts
+accept: up fetch
+	./scripts/accept.sh $(SESSION) $(DRIVERS)
+
+.venv: requirements-dev.txt
+	python3 -m venv .venv && .venv/bin/pip install -q -r requirements-dev.txt && touch .venv
+
+lint: .venv
+	.venv/bin/ruff check . && .venv/bin/ruff format --check .
+
+test-unit: .venv
+	.venv/bin/pytest -m "not integration"
+
+test-integration: .venv
+	$(COMPOSE) up -d --build --wait kafka db
+	.venv/bin/pytest -m integration
+
+test: test-unit test-integration
+
+down:
+	$(COMPOSE) down
+
+# Deletes this project's volumes (database and Kafka log)
+clean:
+	$(COMPOSE) --profile tools down -v

@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.env
+# Race data is downloaded by each user and never committed
+data/
+*.json.gz
+.DS_Store

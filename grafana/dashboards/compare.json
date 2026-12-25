@@ -1,0 +1,307 @@
+{
+  "uid": "f1-compare",
+  "title": "F1 driver comparison (race replay)",
+  "schemaVersion": 39,
+  "templating": {
+    "list": [
+      {
+        "name": "session",
+        "label": "Session",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "f1db"
+        },
+        "query": "SELECT DISTINCT session_key FROM laps",
+        "refresh": 2,
+        "current": {
+          "text": "9590",
+          "value": "9590"
+        }
+      },
+      {
+        "name": "driver_a",
+        "label": "Driver A",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "f1db"
+        },
+        "query": "SELECT DISTINCT driver FROM laps WHERE session_key = $session ORDER BY 1",
+        "refresh": 2,
+        "current": {
+          "text": "LEC",
+          "value": "LEC"
+        }
+      },
+      {
+        "name": "driver_b",
+        "label": "Driver B",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "f1db"
+        },
+        "query": "SELECT DISTINCT driver FROM laps WHERE session_key = $session ORDER BY 1",
+        "refresh": 2,
+        "current": {
+          "text": "PIA",
+          "value": "PIA"
+        }
+      },
+      {
+        "name": "lap",
+        "label": "Lap",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "f1db"
+        },
+        "query": "SELECT DISTINCT lap_number FROM laps WHERE session_key = $session ORDER BY 1",
+        "refresh": 2,
+        "current": {
+          "text": "10",
+          "value": "10"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Speed by distance, lap $lap",
+      "type": "trend",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "f1db"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "f1db"
+          },
+          "format": "table",
+          "rawSql": "SELECT round(distance_m)::int AS distance,\n  max(speed) FILTER (WHERE driver = '$driver_a') AS \"$driver_a\",\n  max(speed) FILTER (WHERE driver = '$driver_b') AS \"$driver_b\"\nFROM lap_telemetry\nWHERE session_key = $session AND lap_number = $lap AND driver IN ('$driver_a', '$driver_b')\nGROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "options": {
+        "xField": "distance",
+        "legend": {
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "velocitykmh",
+          "custom": {
+            "spanNulls": true,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "distance"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "title": "Throttle %",
+      "type": "trend",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "f1db"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "f1db"
+          },
+          "format": "table",
+          "rawSql": "SELECT round(distance_m)::int AS distance,\n  max(throttle) FILTER (WHERE driver = '$driver_a') AS \"$driver_a\",\n  max(throttle) FILTER (WHERE driver = '$driver_b') AS \"$driver_b\"\nFROM lap_telemetry\nWHERE session_key = $session AND lap_number = $lap AND driver IN ('$driver_a', '$driver_b')\nGROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "options": {
+        "xField": "distance",
+        "legend": {
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "custom": {
+            "spanNulls": true,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "distance"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "title": "Brake (on/off)",
+      "type": "trend",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "f1db"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 24,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "f1db"
+          },
+          "format": "table",
+          "rawSql": "SELECT round(distance_m)::int AS distance,\n  max(brake) FILTER (WHERE driver = '$driver_a') AS \"$driver_a\",\n  max(brake) FILTER (WHERE driver = '$driver_b') AS \"$driver_b\"\nFROM lap_telemetry\nWHERE session_key = $session AND lap_number = $lap AND driver IN ('$driver_a', '$driver_b')\nGROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "options": {
+        "xField": "distance",
+        "legend": {
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "custom": {
+            "spanNulls": true,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "distance"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "title": "Lap time (s), whole race",
+      "type": "trend",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "f1db"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "f1db"
+          },
+          "format": "table",
+          "rawSql": "SELECT lap_number AS lap,\n  max(lap_duration) FILTER (WHERE driver = '$driver_a') AS \"$driver_a\",\n  max(lap_duration) FILTER (WHERE driver = '$driver_b') AS \"$driver_b\"\nFROM laps WHERE session_key = $session AND driver IN ('$driver_a', '$driver_b')\nGROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "options": {
+        "xField": "lap",
+        "legend": {
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "spanNulls": true,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "lap"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
