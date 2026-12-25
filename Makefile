@@ -7,7 +7,7 @@ export HOST_GID := $(shell id -g)
 COMPOSE = docker compose
 RUN = $(COMPOSE) run --rm
 
-.PHONY: demo up fetch replay status test test-unit test-integration lint accept down clean
+.PHONY: demo up fetch replay status chaos test test-unit test-integration lint accept down clean
 
 demo: up fetch replay status
 	@echo "Dashboard: http://localhost:3001/d/f1-compare"
@@ -31,6 +31,10 @@ accept: up fetch
 
 .venv: requirements-dev.txt
 	python3 -m venv .venv && .venv/bin/pip install -q -r requirements-dev.txt && touch .venv
+
+# Phase 2 acceptance: kill/restart consumers and stop the database mid-stream (synthetic data)
+chaos: .venv
+	.venv/bin/python -m scripts.chaos
 
 lint: .venv
 	.venv/bin/ruff check . && .venv/bin/ruff format --check .

@@ -3,11 +3,15 @@
 At-least-once delivery + idempotent inserts: offsets are committed only after the batch is in the
 database (and bad messages are in the DLQ). A crash in between means the batch is read again, and
 the primary keys drop the duplicates.
+
+Errors are not handled here on purpose: if the database or the commit fails, the process exits
+without committing, Docker restarts it, and it resumes from the last committed offset.
 """
 
 import json
 import logging
 import signal
+import time
 
 import psycopg
 from confluent_kafka import Consumer, KafkaException, Producer
@@ -47,12 +51,22 @@ def send_to_dlq(producer: Producer, rejected, topic: str) -> None:
         raise RuntimeError("could not deliver to the DLQ; offsets not committed")
 
 
+def local_lag(consumer: Consumer) -> int:
+    """Messages not yet read in the partitions this consumer owns (no extra broker calls)."""
+    total = 0
+    for tp in consumer.position(consumer.assignment()):
+        _, high = consumer.get_watermark_offsets(tp, cached=True)
+        if tp.offset >= 0 and high >= 0:
+            total += max(high - tp.offset, 0)
+    return total
+
+
 def run(
     stop,
     topic: str = config.TELEMETRY_TOPIC,
     dlq_topic: str = config.DLQ_TOPIC,
     group: str = config.CONSUMER_GROUP,
-    batch_size: int = 1000,
+    batch_size: int = config.BATCH_SIZE,
 ) -> None:
     ensure_topics(topic, dlq_topic)
     consumer = Consumer(
@@ -61,14 +75,20 @@ def run(
             "group.id": group,
             "enable.auto.commit": False,
             "auto.offset.reset": "earliest",
+            "session.timeout.ms": config.SESSION_TIMEOUT_MS,
+            "heartbeat.interval.ms": config.SESSION_TIMEOUT_MS // 4,
         }
     )
     dlq = Producer({"bootstrap.servers": config.KAFKA_BOOTSTRAP, "enable.idempotence": True})
     consumer.subscribe([topic])
     try:
-        with psycopg.connect(config.DATABASE_URL, autocommit=True) as conn:
-            log.info("consuming %s", topic)
+        with psycopg.connect(config.DATABASE_URL, autocommit=True, connect_timeout=5) as conn:
+            log.info("consuming %s (batch size %d)", topic, batch_size)
+            processed, last_report = 0, time.monotonic()
             while not stop():
+                if processed and time.monotonic() - last_report >= 5:
+                    log.info("processed %d messages, lag %d", processed, local_lag(consumer))
+                    processed, last_report = 0, time.monotonic()
                 messages = consumer.consume(batch_size, timeout=0.5)
                 if not messages:
                     continue
@@ -81,6 +101,7 @@ def run(
                     send_to_dlq(dlq, rejected, dlq_topic)
                     log.warning("sent %d messages to %s", len(rejected), dlq_topic)
                 consumer.commit(asynchronous=False)
+                processed += len(messages)
     finally:
         consumer.close()
 

@@ -16,7 +16,7 @@ def write_race(root: Path, session_key: int, drivers=(7, 8), samples=50) -> Path
             ids
             | {
                 "date": (START + timedelta(seconds=n * 0.25 + i * 0.1)).isoformat(),
-                "speed": 100 + n,
+                "speed": 100 + n % 200,
                 "throttle": 80,
                 "brake": 0,
                 "rpm": 10000,

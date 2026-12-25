@@ -89,6 +89,33 @@ def test_bad_message_goes_to_dlq_and_the_rest_is_stored(tmp_path, names, conn):
     assert dict(dead[0].headers())["source"].startswith(names["topic"].encode())
 
 
+class Crash(Exception):
+    pass
+
+
+@pytest.mark.parametrize("when", ["before_db_write", "after_db_write"])
+def test_crash_before_offset_commit_loses_and_duplicates_nothing(
+    tmp_path, names, conn, monkeypatch, when
+):
+    replay(load_events(write_race(tmp_path, SESSION), [7, 8]), speed=0, topic=names["topic"])
+    real_write = consumer.db.write_batch
+
+    def crashing_write(db_conn, rows):
+        if when == "after_db_write":
+            real_write(db_conn, rows)
+        raise Crash
+
+    monkeypatch.setattr(consumer.db, "write_batch", crashing_write)
+    with pytest.raises(Crash):
+        consumer.run(lambda: False, batch_size=30, **names)
+    stored = sum(counts(conn))
+    assert (stored > 0) == (when == "after_db_write")
+
+    monkeypatch.setattr(consumer.db, "write_batch", real_write)
+    drain(names)
+    assert counts(conn) == (100, 2)
+
+
 def test_lap_telemetry_view_integrates_distance(tmp_path, names, conn):
     replay(load_events(write_race(tmp_path, SESSION), [7, 8]), speed=0, topic=names["topic"])
     drain(names)
