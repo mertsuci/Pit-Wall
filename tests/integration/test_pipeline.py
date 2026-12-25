@@ -116,6 +116,13 @@ def test_crash_before_offset_commit_loses_and_duplicates_nothing(
     assert counts(conn) == (100, 2)
 
 
+def test_duplicates_inside_one_batch_are_dropped(tmp_path, names, conn):
+    timeline = load_events(write_race(tmp_path, SESSION, drivers=(7,), samples=5), [7])
+    replay(timeline + timeline, speed=0, topic=names["topic"])
+    drain(names)
+    assert counts(conn) == (5, 1)
+
+
 def test_lap_telemetry_view_integrates_distance(tmp_path, names, conn):
     replay(load_events(write_race(tmp_path, SESSION), [7, 8]), speed=0, topic=names["topic"])
     drain(names)

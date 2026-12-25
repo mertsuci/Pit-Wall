@@ -11,18 +11,27 @@ _TABLES = {
     ],
 }  # fmt: skip
 
-_INSERTS = {
-    table: (
-        f"INSERT INTO {table} ({', '.join(cols)}) "
-        f"VALUES ({', '.join(f'%({c})s' for c in cols)}) ON CONFLICT DO NOTHING"
-    )
-    for table, cols in _TABLES.items()
-}
-
 
 def write_batch(conn: psycopg.Connection, rows: dict[str, list[dict]]) -> None:
-    """Insert one consumed batch in a single transaction. Duplicates are ignored."""
+    """Insert one consumed batch in a single transaction. Duplicates are ignored.
+
+    Rows are bulk-loaded with COPY into a temporary staging table and merged from there, because
+    COPY cannot skip conflicting rows by itself.
+    """
     with conn.transaction(), conn.cursor() as cur:
         for table, batch in rows.items():
-            if batch:
-                cur.executemany(_INSERTS[table], batch)
+            if not batch:
+                continue
+            columns = _TABLES[table]
+            names = ", ".join(columns)
+            cur.execute(
+                f"CREATE TEMP TABLE IF NOT EXISTS stage_{table} (LIKE {table}) "
+                "ON COMMIT DELETE ROWS"
+            )
+            with cur.copy(f"COPY stage_{table} ({names}) FROM STDIN") as copy:
+                for row in batch:
+                    copy.write_row([row[column] for column in columns])
+            cur.execute(
+                f"INSERT INTO {table} ({names}) SELECT {names} FROM stage_{table} "
+                "ON CONFLICT DO NOTHING"
+            )

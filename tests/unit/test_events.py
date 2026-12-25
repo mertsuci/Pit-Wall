@@ -37,6 +37,7 @@ def test_out_of_range_pedal_becomes_null_but_sample_is_kept(field):
         {"date": "yesterday"},
         {"date": "2030-01-01T12:00:00"},
         {"driver": ""},
+        {"driver": "A\x00"},  # PostgreSQL cannot store NUL
         {"session_key": None},
         {"type": "weather"},
     ],

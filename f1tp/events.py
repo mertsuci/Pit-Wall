@@ -43,7 +43,7 @@ def _pedal(row: dict, key: str) -> int | None:
 
 def _identity(row: dict) -> dict:
     driver = row.get("driver")
-    if not isinstance(driver, str) or not driver:
+    if not isinstance(driver, str) or not driver or "\x00" in driver:
         raise InvalidEvent(f"bad driver: {driver!r}")
     return {
         "session_key": _int(row, "session_key", 1, 2**31 - 1),

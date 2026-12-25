@@ -7,13 +7,13 @@ export HOST_GID := $(shell id -g)
 COMPOSE = docker compose
 RUN = $(COMPOSE) run --rm
 
-.PHONY: demo up fetch replay status chaos test test-unit test-integration lint accept down clean
+.PHONY: demo up fetch replay status chaos bench test test-unit test-integration lint accept down clean
 
 demo: up fetch replay status
 	@echo "Dashboard: http://localhost:3001/d/f1-compare"
 
 up:
-	$(COMPOSE) up -d --build --wait kafka db consumer grafana
+	$(COMPOSE) up -d --build --wait kafka db consumer prometheus grafana
 
 fetch:
 	@mkdir -p data
@@ -35,6 +35,14 @@ accept: up fetch
 # Phase 2 acceptance: kill/restart consumers and stop the database mid-stream (synthetic data)
 chaos: .venv
 	.venv/bin/python -m scripts.chaos
+
+# Throughput and latency on synthetic data, written to docs/benchmark-results.md
+bench:
+	$(COMPOSE) build consumer
+	$(COMPOSE) stop consumer
+	BENCH_HOST="$$(sysctl -n machdep.cpu.brand_string 2>/dev/null || uname -m), $$(pmset -g batt 2>/dev/null | head -1 | cut -d\' -f2)" \
+		$(RUN) -e BENCH_HOST bench
+	$(COMPOSE) up -d consumer
 
 lint: .venv
 	.venv/bin/ruff check . && .venv/bin/ruff format --check .

@@ -15,8 +15,9 @@ import time
 
 import psycopg
 from confluent_kafka import Consumer, KafkaException, Producer
+from prometheus_client import start_http_server
 
-from f1tp import config, db, events
+from f1tp import config, db, events, metrics
 from f1tp.kafka_util import ensure_topics
 
 log = logging.getLogger("consumer")
@@ -67,6 +68,10 @@ def run(
     dlq_topic: str = config.DLQ_TOPIC,
     group: str = config.CONSUMER_GROUP,
     batch_size: int = config.BATCH_SIZE,
+    poll_timeout: float = config.POLL_TIMEOUT,
+    database_url: str = config.DATABASE_URL,
+    on_commit=None,
+    on_assign=None,
 ) -> None:
     ensure_topics(topic, dlq_topic)
     consumer = Consumer(
@@ -80,18 +85,23 @@ def run(
         }
     )
     dlq = Producer({"bootstrap.servers": config.KAFKA_BOOTSTRAP, "enable.idempotence": True})
-    consumer.subscribe([topic])
+    if on_assign:
+        consumer.subscribe([topic], on_assign=lambda *_: on_assign())
+    else:
+        consumer.subscribe([topic])
     try:
-        with psycopg.connect(config.DATABASE_URL, autocommit=True, connect_timeout=5) as conn:
+        with psycopg.connect(database_url, autocommit=True, connect_timeout=5) as conn:
             log.info("consuming %s (batch size %d)", topic, batch_size)
             processed, last_report = 0, time.monotonic()
             while not stop():
                 if processed and time.monotonic() - last_report >= 5:
                     log.info("processed %d messages, lag %d", processed, local_lag(consumer))
                     processed, last_report = 0, time.monotonic()
-                messages = consumer.consume(batch_size, timeout=0.5)
+                messages = consumer.consume(batch_size, timeout=poll_timeout)
                 if not messages:
+                    metrics.LAG.set(local_lag(consumer))
                     continue
+                batch_started = time.monotonic()
                 for msg in messages:
                     if msg.error():
                         raise KafkaException(msg.error())
@@ -102,6 +112,10 @@ def run(
                     log.warning("sent %d messages to %s", len(rejected), dlq_topic)
                 consumer.commit(asynchronous=False)
                 processed += len(messages)
+                elapsed = time.monotonic() - batch_started
+                metrics.observe(messages, len(rejected), elapsed, local_lag(consumer))
+                if on_commit:
+                    on_commit(messages)
     finally:
         consumer.close()
 
@@ -111,6 +125,7 @@ def main() -> None:
     stopping = []
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stopping.append(True))
+    start_http_server(config.METRICS_PORT)
     run(lambda: bool(stopping))
 
 

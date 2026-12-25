@@ -83,5 +83,47 @@ dashboard = {
     ],
 }
 
-out = Path(__file__).parent.parent / "grafana/dashboards/compare.json"
-out.write_text(json.dumps(dashboard, indent=2) + "\n")
+PROM = {"type": "prometheus", "uid": "prom"}
+
+
+def series(pid, title, unit, x, y, queries):
+    return {
+        "id": pid,
+        "title": title,
+        "type": "timeseries",
+        "datasource": PROM,
+        "gridPos": {"x": x, "y": y, "w": 12, "h": 8},
+        "targets": [
+            {"refId": chr(65 + i), "datasource": PROM, "expr": expr, "legendFormat": legend}
+            for i, (legend, expr) in enumerate(queries)
+        ],
+        "fieldConfig": {"defaults": {"unit": unit}},
+    }
+
+
+def quantile(q: float, metric: str) -> str:
+    return f"histogram_quantile({q}, sum by (le) (rate({metric}_bucket[30s])))"
+
+
+rate = "sum(rate(f1tp_messages_{}_total[30s]))"
+latency = "f1tp_end_to_end_latency_seconds"
+pipeline = {
+    "uid": "f1-pipeline",
+    "title": "F1 pipeline health",
+    "schemaVersion": 39,
+    "refresh": "5s",
+    "time": {"from": "now-15m", "to": "now"},
+    "panels": [
+        series(1, "Messages committed per second", "ops", 0, 0,
+               [("consumed", rate.format("consumed")), ("DLQ", rate.format("dead_lettered"))]),
+        series(2, "Consumer lag", "short", 12, 0, [("lag", "sum(f1tp_consumer_lag)")]),
+        series(3, "End-to-end latency (estimate from buckets)", "s", 0, 8,
+               [(f"p{int(q * 100)}", quantile(q, latency)) for q in (0.5, 0.95, 0.99)]),
+        series(4, "Batch write + commit time", "s", 12, 8,
+               [(f"p{int(q * 100)}", quantile(q, "f1tp_batch_seconds")) for q in (0.5, 0.95)]),
+    ],
+}  # fmt: skip
+
+folder = Path(__file__).parent.parent / "grafana/dashboards"
+for name, body in (("compare", dashboard), ("pipeline", pipeline)):
+    (folder / f"{name}.json").write_text(json.dumps(body, indent=2) + "\n")

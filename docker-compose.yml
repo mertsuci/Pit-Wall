@@ -12,6 +12,7 @@ x-app: &app
     DLQ_TOPIC: ${DLQ_TOPIC:-f1.dlq}
     CONSUMER_GROUP: ${CONSUMER_GROUP:-f1-writer}
     BATCH_SIZE: ${BATCH_SIZE:-1000}
+    POLL_TIMEOUT: ${POLL_TIMEOUT:-0.05}
 
 services:
   kafka:
@@ -62,6 +63,11 @@ services:
       kafka: {condition: service_healthy}
       db: {condition: service_healthy}
 
+  prometheus:
+    image: prom/prometheus:v3.13.7
+    ports: ["127.0.0.1:9091:9090"]
+    volumes: ["./prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+
   grafana:
     image: grafana/grafana:13.4.1
     ports: ["127.0.0.1:3001:3000"]
@@ -92,6 +98,16 @@ services:
     volumes: ["./data:/data:ro"]
     depends_on:
       kafka: {condition: service_healthy}
+
+  bench:
+    <<: *app
+    profiles: [tools]
+    command: python -m f1tp.bench
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    volumes: ["./db:/app/db:ro", "./docs:/app/docs"]
+    depends_on:
+      kafka: {condition: service_healthy}
+      db: {condition: service_healthy}
 
   status:
     <<: *app

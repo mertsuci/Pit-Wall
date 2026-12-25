@@ -9,6 +9,9 @@ DLQ_TOPIC = os.getenv("DLQ_TOPIC", "f1.dlq")
 CONSUMER_GROUP = os.getenv("CONSUMER_GROUP", "f1-writer")
 PARTITIONS = 4
 
+METRICS_PORT = int(os.getenv("METRICS_PORT", "8000"))
+# consume() returns when the batch is full or this many seconds passed
+POLL_TIMEOUT = float(os.getenv("POLL_TIMEOUT", "0.05"))
 BATCH_SIZE = int(os.getenv("BATCH_SIZE", "1000"))
 # How long the group waits for a silent (killed) consumer before reassigning its partitions
 SESSION_TIMEOUT_MS = int(os.getenv("SESSION_TIMEOUT_MS", "10000"))
