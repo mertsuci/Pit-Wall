@@ -44,3 +44,17 @@ make eval-grade
 - **Olasılıklar:** Brier skoru (0 mükemmel, düşük iyi). Karşılaştırma: hep %50 diyen 0.250, "hiçbir şey değişmez" diyen 0.280.
 
 Sürücü adları kodla değiştirilir, çünkü model yarışın sonucunu eğitim verisinden hatırlayabilir. **Sınırlar:** tek yarış; tur sayısı ve süreler pisti yine de ele verebilir; 35 tahmin birbirinden bağımsız değil. Küçük farklardan sonuç çıkarma.
+
+### İlk sonuç (26 Aralık 2026)
+
+Model: Claude Sonnet 5.6. Kopyala-yapıştır yöntemiyle, her tur için ayrı sohbette bir cevap.
+
+- **Sayılar:** 15 / 15 doğru.
+- **Olasılıklar (Brier):** model 0.200, hep %50 0.250, "hiçbir şey değişmez" 0.280.
+
+| Tur | 12 | 20 | 28 | 36 | 44 | 44 hariç |
+|---|---|---|---|---|---|---|
+| Model | 0.202 | 0.306 | 0.234 | 0.255 | 0.004 | 0.249 |
+| Hiçbir şey değişmez | 0.383 | 0.469 | 0.211 | 0.211 | 0.126 | 0.319 |
+
+**Okuması:** %50'ye karşı üstünlük neredeyse tamamen tur 44'ten, yani yarışın sonundan geliyor. Öncesinde model yazı turadan farksız; tur 28 ve 36'da "hiçbir şey değişmez"den de kötü. En büyük hatası ikinci pit stop'ları fazla emin dışlamak: tur 28'de NOR'un 10 tur içinde durmasına %5 verdi, oysa `stop_or_stay` hemen durmayı 7.24 sn daha iyi gösteriyordu ve NOR durdu.

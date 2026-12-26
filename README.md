@@ -43,7 +43,7 @@ The strategy figures are plain arithmetic on the data so far, not predictions: p
 
 The app exposes 14 tools (race state, tyres, pit window, stop-or-stay, undercut, lap comparison, screen control, decision log) and an MCP server, so an MCP client such as Claude Code can act as race engineer. Code computes every number; the model decides. It cannot move the replay, so it cannot look ahead. Decisions carry a probability that is scored once the replay gets there.
 
-`make eval-prompts` writes prompts with driver names hidden and an answer key; `make eval-grade` scores the replies against two baselines. No model results are published yet. Details (Turkish): [docs/AGENT.md](docs/AGENT.md).
+`make eval-prompts` writes prompts with driver names hidden and an answer key; `make eval-grade` scores the replies against two baselines. First run (Claude Sonnet 5.6, one race, 35 correlated predictions): 15/15 numbers read correctly, Brier score 0.200 against 0.250 for always saying 50% and 0.280 for "nothing changes". The lead over 50% comes almost entirely from the last checkpoint: without it the model scores 0.249 (and "nothing changes" 0.319). Details (Turkish): [docs/AGENT.md](docs/AGENT.md).
 
 ## Delivery guarantees
 
