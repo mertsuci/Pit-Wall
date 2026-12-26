@@ -56,8 +56,18 @@ def request(path: str, body: dict | None = None):
         return False, f"the pit wall is not running at {URL}; start it with `make live`"
 
 
+seen_until = 0.0  # one server runs per conversation, so this is what the model has seen
+
+
 def run_tool(name: str, arguments: dict):
-    return request(f"/api/agent/tools/{name}", {"arguments": arguments, "model": MODEL})
+    """Rewinding the replay does not make the model forget; tell the app how far it has seen."""
+    global seen_until
+    body = {"arguments": arguments, "model": MODEL, "seen_until": seen_until}
+    result = request(f"/api/agent/tools/{name}", body)
+    ok, state = request("/api/state")
+    if ok:
+        seen_until = max(seen_until, state["clock"])
+    return result
 
 
 def wait_for_alert(driver: str, seen: list[str] | None = None):

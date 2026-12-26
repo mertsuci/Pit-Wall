@@ -14,6 +14,8 @@
 
 **Kural:** sayıyı kod üretir, kararı model verir. Replay'i ilerleten bir tool bilerek yok: agent geleceğe atlayıp cevaba bakamasın.
 
+**Kör olmayan tahmin:** replay'i geri sarmak modele gördüğünü unutturmaz. MCP sunucusu konuşmanın gördüğü en ileri anı tutar; daha erken bir anda verilen karar "not blind" işaretlenir ve puana girmez. Yeni oturum açıp baştan başlamak en temizi.
+
 ## API'siz iki kullanım yolu
 
 **1. Claude Code (gerçek agent döngüsü).** Proje kökünde `.mcp.json`:

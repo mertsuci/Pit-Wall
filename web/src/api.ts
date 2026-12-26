@@ -38,7 +38,7 @@ export type Call = {
     type: "finishes_ahead" | "passes_within" | "pits_within";
     driver: number; other?: number; laps?: number; probability: number;
   } | null;
-  came_true: boolean | null;
+  came_true: boolean | null; blind: boolean;
 };
 export type Feed = {
   alerts: Alert[]; calls: Call[];

@@ -123,14 +123,14 @@ def laps_done(conn, session: int, driver: int) -> int:
     ).fetchone()["n"]
 
 
-def save(conn, session: int, clock: float, model: str, call: dict) -> int:
+def save(conn, session: int, clock: float, model: str, call: dict, blind: bool = True) -> int:
     prediction = call["prediction"]
     if prediction:  # the window counts from where that driver is now
         prediction = prediction | {"from_lap": laps_done(conn, session, prediction["driver"])}
     return conn.execute(
         """INSERT INTO agent_calls (session_key, at, lap, driver_number, model, recommendation,
-                                    message, confidence, evidence, prediction)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                                    message, confidence, evidence, prediction, blind)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
         [
             session,
             datetime.fromtimestamp(clock, UTC),
@@ -142,6 +142,7 @@ def save(conn, session: int, clock: float, model: str, call: dict) -> int:
             call["confidence"],
             Jsonb(call["evidence"]),
             Jsonb(prediction) if prediction else None,
+            blind,
         ],
     ).fetchone()["id"]
 
@@ -194,7 +195,7 @@ def log(conn, session: int, clock: float, finished: bool) -> list[dict]:
     rows = conn.execute(
         """SELECT c.id, extract(epoch FROM c.at)::double precision AS at, c.lap,
                   c.driver_number, d.code AS driver, c.model, c.recommendation, c.message,
-                  c.confidence, c.evidence, c.prediction
+                  c.confidence, c.evidence, c.prediction, c.blind
            FROM agent_calls c LEFT JOIN drivers d USING (session_key, driver_number)
            WHERE c.session_key = %s AND c.at <= %s ORDER BY c.at DESC, c.id DESC LIMIT 100""",
         [session, datetime.fromtimestamp(clock, UTC)],

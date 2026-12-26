@@ -24,6 +24,7 @@ class Context:
     total_laps: int
     finished: bool = False
     model: str = "unknown"
+    blind: bool = True  # False: this model has already seen a later point of the race
     show: Callable[[dict], None] = lambda _view: None
     codes: dict[str, int] = field(default_factory=dict)
 
@@ -282,16 +283,17 @@ def radio_call(ctx: Context, **call) -> dict:
         checked = calls.check(call, ctx.codes)
     except calls.BadCall as exc:
         raise ToolError(str(exc)) from exc
-    return {"logged": calls.save(ctx.conn, ctx.session, ctx.clock, ctx.model, checked)}
+    return {"logged": calls.save(ctx.conn, ctx.session, ctx.clock, ctx.model, checked, ctx.blind)}
 
 
 def scorecard(ctx: Context) -> dict:
     rows = calls.log(ctx.conn, ctx.session, ctx.clock, ctx.finished)
-    decided = [r for r in rows if r["came_true"] is not None]
+    decided = [r for r in rows if r["came_true"] is not None and r["blind"]]
     pairs = [(r["prediction"]["probability"], r["came_true"]) for r in decided]
     return {
         "calls": len(rows),
         "predictions_decided": len(decided),
+        "not_blind_and_left_out": sum(not r["blind"] for r in rows),
         "brier": _r(calls.brier(pairs)),
         "always_saying_50_percent_scores": 0.25,
     }

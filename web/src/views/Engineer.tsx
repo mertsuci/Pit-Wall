@@ -40,6 +40,7 @@ function describe(call: Call, code: (n: number) => string) {
     <p className="claim">
       {claim}: {Math.round(p.probability * 100)}% ·{" "}
       <b className={call.came_true == null ? "" : call.came_true ? "yes" : "no"}>{result}</b>
+      {!call.blind && <span title="The model had already seen a later point of the race"> · not blind, not scored</span>}
     </p>
   );
 }

@@ -230,7 +230,7 @@ def show(view: dict) -> None:
     state.screen = view | {"seq": previous + 1}
 
 
-def agent_context(model: str = "unknown") -> tools.Context:
+def agent_context(model: str = "unknown", seen_until: float = 0.0) -> tools.Context:
     replay = state.replay
     if replay.busy:
         raise HTTPException(409, "the replay is moving; try again in a moment")
@@ -238,12 +238,22 @@ def agent_context(model: str = "unknown") -> tools.Context:
     flag = queries.chequered_flag(conn, config.SESSION_KEY)
     # the last cars cross the line within about 100 s of the winner
     finished = clock >= replay.last or (flag is not None and clock > flag + 100)
-    return tools.Context(conn, config.SESSION_KEY, clock, replay.total_laps, finished, model, show)
+    return tools.Context(
+        conn,
+        config.SESSION_KEY,
+        clock,
+        replay.total_laps,
+        finished,
+        model,
+        blind=clock >= seen_until,
+        show=show,
+    )
 
 
 class ToolCall(BaseModel):
     arguments: dict = {}
     model: str = "unknown"
+    seen_until: float = 0.0  # latest race time this model has been shown
 
 
 class Answer(BaseModel):
@@ -267,7 +277,7 @@ def agent_tools():
 @app.post("/api/agent/tools/{name}")
 def agent_tool(name: str, call: ToolCall):
     try:
-        return tools.run(agent_context(call.model), name, call.arguments)
+        return tools.run(agent_context(call.model, call.seen_until), name, call.arguments)
     except tools.ToolError as exc:
         raise HTTPException(422, str(exc)) from exc
 

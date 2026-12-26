@@ -188,3 +188,5 @@ CREATE TABLE IF NOT EXISTS agent_calls (
     evidence       jsonb            NOT NULL,
     prediction     jsonb
 );
+-- false: the model had already seen a later point of the race, so its prediction is not scored
+ALTER TABLE agent_calls ADD COLUMN IF NOT EXISTS blind boolean NOT NULL DEFAULT true;

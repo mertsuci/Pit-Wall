@@ -143,3 +143,15 @@ def test_no_rejoin_position_before_the_first_finished_lap(conn):
     assert queries.pit_window(conn, SESSION, driver=2)["rejoin"] is None
     with pytest.raises(tools.ToolError):
         tools.run(context(conn), "pit_window", {"driver": "BBB"})
+
+
+def test_call_after_seeing_the_future_is_not_scored(conn):
+    ctx = context(conn)
+    ctx.blind = False
+    claim = {"type": "finishes_ahead", "driver": "AAA", "other": "BBB", "probability": 1.0}
+    tools.run(ctx, "radio_call", {
+        "driver": "AAA", "recommendation": "defend", "message": "Hold.", "confidence": 1.0,
+        "evidence": [{"tool": "race_state", "fact": "leading"}], "prediction": claim,
+    })  # fmt: skip
+    card = tools.run(context(conn, finished=True), "scorecard", {})
+    assert (card["predictions_decided"], card["not_blind_and_left_out"]) == (0, 1)
