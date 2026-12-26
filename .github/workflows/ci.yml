@@ -1,14 +1,22 @@
 name: ci
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [lint test-unit, test-integration, chaos]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.13"}
-      - run: make lint
-      - run: make test
-      - run: make chaos
+      - run: make ${{ matrix.target }}
       - if: failure()
         run: docker compose logs --tail 100
