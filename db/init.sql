@@ -63,6 +63,15 @@ CREATE TABLE IF NOT EXISTS drivers (
     team_colour   text,
     PRIMARY KEY (session_key, driver_number)
 );
+-- Car position on the circuit, source coordinates (~2 Hz)
+CREATE TABLE IF NOT EXISTS locations (
+    session_key   integer     NOT NULL,
+    driver_number smallint    NOT NULL,
+    ts            timestamptz NOT NULL,
+    x             integer     NOT NULL,
+    y             integer     NOT NULL,
+    PRIMARY KEY (session_key, driver_number, ts)
+);
 CREATE TABLE IF NOT EXISTS positions (
     session_key   integer     NOT NULL,
     driver_number smallint    NOT NULL,

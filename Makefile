@@ -2,8 +2,6 @@
 SESSION ?= 9590
 DRIVERS ?= 16,81
 SPEED   ?= 0
-LIVE_SPEED ?= 1
-FROM_LAP ?= 1
 export HOST_UID := $(shell id -u)
 export HOST_GID := $(shell id -g)
 COMPOSE = docker compose
@@ -28,12 +26,11 @@ replay:
 status:
 	$(RUN) status
 
-# Pit wall: the whole grid at race pace, starting from lap 1. Clears this session's rows first.
+# Pit wall web app. Replay is controlled from the page; starting it clears this session's rows.
 live: up
 	$(MAKE) fetch DRIVERS=all
-	$(COMPOSE) exec -T db psql -q -U f1 -d f1 -c "DELETE FROM car_data WHERE session_key=$(SESSION); DELETE FROM laps WHERE session_key=$(SESSION); DELETE FROM drivers WHERE session_key=$(SESSION); DELETE FROM positions WHERE session_key=$(SESSION); DELETE FROM intervals WHERE session_key=$(SESSION); DELETE FROM pit_stops WHERE session_key=$(SESSION); DELETE FROM stints WHERE session_key=$(SESSION); DELETE FROM race_control WHERE session_key=$(SESSION); DELETE FROM weather WHERE session_key=$(SESSION)"
-	@echo "Pit wall: http://localhost:3001/d/f1-pitwall?kiosk"
-	$(RUN) replay python -m f1tp.replay --session $(SESSION) --drivers all --speed $(LIVE_SPEED) --from-lap $(FROM_LAP)
+	SESSION_KEY=$(SESSION) $(COMPOSE) up -d --wait --force-recreate web
+	@echo "Pit wall: http://localhost:8050"
 
 # Phase 1 acceptance: replaying twice must not change row counts
 accept: up fetch

@@ -115,6 +115,11 @@ def _timing(kind: str, event: dict) -> tuple[str, dict]:
             "tyre_age_at_start": _int(event, "tyre_age_at_start", 0, 200, required=False),
         }
     row["ts"] = parse_ts(event.get("date"))
+    if kind == "location":
+        return "locations", row | {
+            "x": _int(event, "x", -100_000, 100_000),
+            "y": _int(event, "y", -100_000, 100_000),
+        }
     if kind == "position":
         return "positions", row | {"position": _int(event, "position", 1, 99)}
     if kind == "pit":
@@ -133,7 +138,16 @@ def _timing(kind: str, event: dict) -> tuple[str, dict]:
     }
 
 
-TIMING_TYPES = {"driver", "position", "interval", "pit", "stint", "race_control", "weather"}
+TIMING_TYPES = {
+    "driver",
+    "location",
+    "position",
+    "interval",
+    "pit",
+    "stint",
+    "race_control",
+    "weather",
+}
 
 
 def validate(event) -> tuple[str, dict]:

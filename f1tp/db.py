@@ -10,6 +10,7 @@ _TABLES = {
         "lap_duration", "sector_1", "sector_2", "sector_3", "is_pit_out_lap",
     ],
     "drivers": ["session_key", "driver_number", "code", "team", "team_colour"],
+    "locations": ["session_key", "driver_number", "ts", "x", "y"],
     "positions": ["session_key", "driver_number", "ts", "position"],
     "intervals": [
         "session_key", "driver_number", "ts",

@@ -42,6 +42,10 @@ def load_events(
         for row in _read(race_dir / f"car_data_{number}.json"):
             event = row | {"type": "car_data", "driver": driver}
             merged.append((events.event_time(event), event))
+        # Every second sample (~2 Hz) is enough to draw cars on a map and halves the volume
+        for row in _read(race_dir / f"location_{number}.json")[::2]:
+            event = row | {"type": "location"}
+            merged.append((events.parse_ts(event["date"]), event))
     chosen = set(drivers)
     for name, kind in (
         ("position", "position"),

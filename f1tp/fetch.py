@@ -59,7 +59,7 @@ def fetch(session_key: int, drivers: list[int] | None, data_dir: Path) -> None:
         download(out, "drivers", "drivers", session_key=session_key)
         drivers = [d["driver_number"] for d in json.loads((out / "drivers.json").read_text())]
     for number in drivers:
-        for endpoint in ("drivers", "laps", "car_data"):
+        for endpoint in ("drivers", "laps", "car_data", "location"):
             params = {"session_key": session_key, "driver_number": number}
             download(out, f"{endpoint}_{number}", endpoint, **params)
     for endpoint in SESSION_ENDPOINTS:

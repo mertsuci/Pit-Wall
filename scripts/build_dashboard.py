@@ -3,8 +3,6 @@
 import json
 from pathlib import Path
 
-import pitwall
-
 DS = {"type": "grafana-postgresql-datasource", "uid": "f1db"}
 
 
@@ -127,6 +125,6 @@ pipeline = {
 }  # fmt: skip
 
 folder = Path(__file__).parent.parent / "grafana/dashboards"
-boards = {"compare": dashboard, "pipeline": pipeline, "pitwall": pitwall.dashboard(variable)}
+boards = {"compare": dashboard, "pipeline": pipeline}
 for name, body in boards.items():
     (folder / f"{name}.json").write_text(json.dumps(body, indent=2) + "\n")

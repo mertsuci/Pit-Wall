@@ -7,6 +7,7 @@ x-app: &app
     KAFKA_BOOTSTRAP: kafka:19092
     DATABASE_URL: postgresql://f1:${POSTGRES_PASSWORD:-f1local}@db:5432/f1
     DATA_DIR: /data
+    SESSION_KEY: ${SESSION_KEY:-9590}
     # Overridden by scripts/chaos.py to run against its own topics
     TELEMETRY_TOPIC: ${TELEMETRY_TOPIC:-f1.telemetry}
     DLQ_TOPIC: ${DLQ_TOPIC:-f1.dlq}
@@ -59,6 +60,21 @@ services:
     <<: *app
     command: python -m f1tp.consumer
     restart: unless-stopped
+    depends_on:
+      kafka: {condition: service_healthy}
+      db: {condition: service_healthy}
+
+  web:
+    <<: *app
+    command: uvicorn f1tp.web:app --host 0.0.0.0 --port 8000 --log-level warning
+    restart: unless-stopped
+    ports: ["127.0.0.1:8050:8000"]
+    volumes: ["./data:/data:ro"]
+    healthcheck:
+      # up once the race files are loaded
+      test: python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/track')"
+      interval: 3s
+      retries: 40
     depends_on:
       kafka: {condition: service_healthy}
       db: {condition: service_healthy}
