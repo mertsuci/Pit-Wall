@@ -7,6 +7,11 @@ OpenF1 API → fetch → local JSON → replay → Kafka → consumer → Timesc
                                                       └→ dead-letter topic       Grafana: pipeline metrics
 ```
 
+![Live view: timing tower, telemetry of two drivers, track map and race control](docs/img/live.png)
+
+- **Pipeline:** no lost or duplicate rows after killing consumers and stopping the database mid-stream ([how it is tested](#delivery-guarantees)); about 45,000 events/s on a laptop.
+- **Agent:** a race engineer over MCP that can only use tested tools and cannot see the future; its probabilities are [scored against baselines](docs/AGENT.md).
+
 ## Quickstart
 
 Needs Docker and `make`. Ports used on localhost: 3001, 5433, 8050, 9091, 29092.
@@ -15,7 +20,7 @@ Needs Docker and `make`. Ports used on localhost: 3001, 5433, 8050, 9091, 29092.
 make live
 ```
 
-Then open <http://localhost:8050>. The first run downloads one race (2024 Italian GP, all drivers, about 200 MB) into `data/`. It is a replay of a past race, not a live feed.
+Then open <http://localhost:8050>. The first run downloads one race (2024 Italian GP, all drivers, about 200 MB, roughly 10 minutes because of the API rate limit) into `data/`. Another race: `make live SESSION=9539`. It is a replay of a past race, not a live feed.
 
 | View | What is on it |
 |---|---|
@@ -36,14 +41,34 @@ The strategy figures are plain arithmetic on the data so far, not predictions: p
 | `make accept` | replay twice and check that row counts do not change |
 | `make chaos` | kill/restart consumers, rebalance and stop the database mid-stream, then verify every row (synthetic data) |
 | `make bench` | throughput and latency benchmark (about 10 minutes) |
+| `make eval-prompts` / `make eval-grade` | write blind evaluation prompts / score the replies |
+| `make eval-trace` | check that a recorded agent run took its numbers from the tools |
 | `make test` | unit + integration tests (needs Python 3.12+) |
 | `make down` / `make clean` | stop / stop and delete this project's data volumes |
+
+<details>
+<summary>Compare and Strategy views</summary>
+
+![Compare view: two laps over distance](docs/img/compare.png)
+![Strategy view: pit window, laps to catch and tyre stints](docs/img/strategy.png)
+
+</details>
 
 ## Race engineer agent
 
 The app exposes 14 tools (race state, tyres, pit window, stop-or-stay, undercut, lap comparison, screen control, decision log) and an MCP server, so an MCP client such as Claude Code can act as race engineer. Code computes every number; the model decides. It cannot move the replay, so it cannot look ahead. Decisions carry a probability that is scored once the replay gets there.
 
-`make eval-prompts` writes prompts with driver names hidden and an answer key; `make eval-grade` scores the replies against two baselines. First run (Claude Sonnet 5.6, one race, 35 correlated predictions): 15/15 numbers read correctly, Brier score 0.200 against 0.250 for always saying 50% and 0.280 for "nothing changes". The lead over 50% comes almost entirely from the last checkpoint: without it the model scores 0.249 (and "nothing changes" 0.319). Details (Turkish): [docs/AGENT.md](docs/AGENT.md).
+![Engineer view: alerts, logged radio calls and whether their predictions came true](docs/img/engineer.png)
+
+Evaluated blind (driver names hidden) with Claude Sonnet 5.6. Brier score, lower is better:
+
+| | Monza 2024 | Barcelona 2024 |
+|---|---:|---:|
+| Model | 0.200 | 0.127 |
+| Always 50% | 0.250 | 0.250 |
+| "Nothing changes" | 0.280 | 0.263 |
+
+It read 45 of 45 numbers correctly. In Monza its lead comes almost entirely from the last of five points. A prompt change written to fix its Monza mistakes made no clear difference in Barcelona, so it was not adopted. Two races are a small sample; method, limits and the tool-use check are in [docs/AGENT.md](docs/AGENT.md).
 
 ## Delivery guarantees
 
@@ -61,3 +86,8 @@ Race data comes from [OpenF1](https://openf1.org) (CC BY-NC-SA 4.0). It is downl
 
 UI development: `make live`, then `cd web && npm ci && npm run dev`.
 
+Design decisions, failure behaviour and known limits: [docs/DESIGN.md](docs/DESIGN.md).
+
+## License
+
+The code is under the [MIT license](LICENSE). Race data, including what the screenshots show, comes from OpenF1 under CC BY-NC-SA 4.0 and is not covered by it.

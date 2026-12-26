@@ -10,3 +10,5 @@ data/
 .DS_Store
 node_modules/
 web/dist/
+# Personal notes, not part of the project
+notes/
