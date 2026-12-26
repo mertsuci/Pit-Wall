@@ -15,6 +15,15 @@ Needs Docker and `make`. Ports used on localhost: 3001, 5433, 9091, 29092.
 make demo
 ```
 
+For the pit wall (whole grid, timing tower, gaps, tyres, race control, rolling telemetry):
+
+```bash
+make live              # replay from lap 1 at race pace
+make live LIVE_SPEED=10
+```
+
+Then open <http://localhost:3001/d/f1-pitwall?kiosk>. It is a replay of a past race, not a live feed.
+
 Then open <http://localhost:3001/d/f1-compare>. The first run downloads one race (2024 Italian GP, two drivers) into `data/`.
 
 | Command | What it does |

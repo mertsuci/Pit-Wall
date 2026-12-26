@@ -12,6 +12,7 @@ import json
 import logging
 import signal
 import time
+from collections import defaultdict
 
 import psycopg
 from confluent_kafka import Consumer, KafkaException, Producer
@@ -25,7 +26,7 @@ log = logging.getLogger("consumer")
 
 def split_batch(messages) -> tuple[dict[str, list[dict]], list[tuple[object, str]]]:
     """Separate a batch into rows per table and (message, reason) rejects."""
-    rows: dict[str, list[dict]] = {"car_data": [], "laps": []}
+    rows: dict[str, list[dict]] = defaultdict(list)
     rejected = []
     for msg in messages:
         try:

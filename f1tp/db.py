@@ -9,6 +9,21 @@ _TABLES = {
         "session_key", "driver_number", "lap_number", "driver", "date_start",
         "lap_duration", "sector_1", "sector_2", "sector_3", "is_pit_out_lap",
     ],
+    "drivers": ["session_key", "driver_number", "code", "team", "team_colour"],
+    "positions": ["session_key", "driver_number", "ts", "position"],
+    "intervals": [
+        "session_key", "driver_number", "ts",
+        "gap_s", "gap_laps", "interval_s", "interval_laps",
+    ],
+    "pit_stops": [
+        "session_key", "driver_number", "lap_number", "ts", "lane_duration", "stop_duration",
+    ],
+    "stints": [
+        "session_key", "driver_number", "stint_number", "lap_start",
+        "compound", "tyre_age_at_start",
+    ],
+    "race_control": ["session_key", "ts", "message", "category", "flag", "lap_number"],
+    "weather": ["session_key", "ts", "air_temperature", "track_temperature", "rainfall"],
 }  # fmt: skip
 
 

@@ -1,7 +1,9 @@
 """Producer -> Kafka -> consumer -> TimescaleDB against the compose services."""
 
+import json
 import time
 import uuid
+from datetime import timedelta
 
 import psycopg
 import pytest
@@ -9,7 +11,7 @@ from confluent_kafka import Consumer, Producer
 
 from f1tp import config, consumer, status
 from f1tp.replay import load_events, replay
-from tests.fixtures.synthetic import write_race
+from tests.fixtures.synthetic import START, write_race
 
 pytestmark = pytest.mark.integration
 
@@ -27,7 +29,15 @@ def conn():
     with psycopg.connect(config.DATABASE_URL, autocommit=True) as c:
 
         def wipe():
-            for table in ("car_data", "laps"):
+            for table in (
+                "car_data",
+                "laps",
+                "drivers",
+                "positions",
+                "intervals",
+                "pit_stops",
+                "stints",
+            ):
                 c.execute(f"DELETE FROM {table} WHERE session_key = %s", [SESSION])
 
         wipe()
@@ -121,6 +131,31 @@ def test_duplicates_inside_one_batch_are_dropped(tmp_path, names, conn):
     replay(timeline + timeline, speed=0, topic=names["topic"])
     drain(names)
     assert counts(conn) == (5, 1)
+
+
+def test_timing_tower_shows_the_latest_state(tmp_path, names, conn):
+    race = write_race(tmp_path, SESSION, drivers=(7,), samples=5)
+    ids = {"session_key": SESSION, "driver_number": 7}
+    at = [(START + timedelta(seconds=s)).isoformat() for s in (0, 1)]
+    files = {
+        "drivers_7": [ids | {"name_acronym": "D7", "team_name": "T", "team_colour": "FFFFFF"}],
+        "position": [ids | {"date": at[0], "position": 3}, ids | {"date": at[1], "position": 2}],
+        "intervals": [ids | {"date": at[1], "gap_to_leader": "+1 LAP", "interval": 0.5}],
+        "stints": [
+            ids | {"stint_number": 1, "lap_start": 1, "compound": "HARD", "tyre_age_at_start": 2}
+        ],
+    }
+    for name, rows in files.items():
+        (race / f"{name}.json").write_text(json.dumps(rows))
+    replay(load_events(race), speed=0, topic=names["topic"])
+    drain(names)
+    row = conn.execute(
+        "SELECT position, gap_laps, interval_s, compound, tyre_age, laps_done, stops "
+        "FROM timing_tower WHERE session_key = %s",
+        [SESSION],
+    ).fetchone()
+    # one finished lap on a set that already had 2 laps: now on lap 2 of the stint
+    assert row == (2, 1, 0.5, "HARD", 3, 1, 0)
 
 
 def test_lap_telemetry_view_integrates_distance(tmp_path, names, conn):

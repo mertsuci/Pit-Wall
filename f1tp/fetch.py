@@ -16,7 +16,7 @@ from f1tp import config
 API = "https://api.openf1.org/v1"
 
 
-def get(endpoint: str, retries: int = 5, **params) -> list[dict]:
+def get(endpoint: str, retries: int = 7, **params) -> list[dict]:
     url = f"{API}/{endpoint}?{urllib.parse.urlencode(params)}"
     for attempt in range(retries):
         try:
@@ -33,28 +33,42 @@ def get(endpoint: str, retries: int = 5, **params) -> list[dict]:
     raise AssertionError("unreachable")
 
 
-def fetch(session_key: int, drivers: list[int], data_dir: Path) -> None:
+SESSION_ENDPOINTS = ("intervals", "position", "pit", "stints", "race_control", "weather")
+
+
+def download(out: Path, name: str, endpoint: str, **params) -> None:
+    path = out / f"{name}.json"
+    if path.exists():
+        print(f"cached  {path}")
+        return
+    rows = get(endpoint, **params)
+    if not rows:
+        raise SystemExit(f"OpenF1 returned no data for {name}")
+    # Write then rename, so an interrupted download is never taken as cached
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(rows))
+    tmp.replace(path)
+    print(f"fetched {path} ({len(rows)} rows)")
+    time.sleep(2)  # stay under the free-tier rate limit (30 requests a minute)
+
+
+def fetch(session_key: int, drivers: list[int] | None, data_dir: Path) -> None:
     out = data_dir / str(session_key)
     out.mkdir(parents=True, exist_ok=True)
+    if drivers is None:
+        download(out, "drivers", "drivers", session_key=session_key)
+        drivers = [d["driver_number"] for d in json.loads((out / "drivers.json").read_text())]
     for number in drivers:
         for endpoint in ("drivers", "laps", "car_data"):
-            path = out / f"{endpoint}_{number}.json"
-            if path.exists():
-                print(f"cached  {path}")
-                continue
-            rows = get(endpoint, session_key=session_key, driver_number=number)
-            if not rows:
-                raise SystemExit(f"OpenF1 returned no {endpoint} for driver {number}")
-            # Write then rename, so an interrupted download is never taken as cached
-            tmp = path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(rows))
-            tmp.replace(path)
-            print(f"fetched {path} ({len(rows)} rows)")
-            time.sleep(0.5)  # stay under the free-tier rate limit
+            params = {"session_key": session_key, "driver_number": number}
+            download(out, f"{endpoint}_{number}", endpoint, **params)
+    for endpoint in SESSION_ENDPOINTS:
+        download(out, endpoint, endpoint, session_key=session_key)
 
 
-def parse_drivers(value: str) -> list[int]:
-    return [int(v) for v in value.split(",")]
+def parse_drivers(value: str) -> list[int] | None:
+    """Comma-separated driver numbers, or "all" (None)."""
+    return None if value == "all" else [int(v) for v in value.split(",")]
 
 
 def main() -> None:
