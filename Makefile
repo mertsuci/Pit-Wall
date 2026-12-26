@@ -7,7 +7,8 @@ export HOST_GID := $(shell id -g)
 COMPOSE = docker compose
 RUN = $(COMPOSE) run --rm
 
-.PHONY: live demo up fetch replay status chaos bench test test-unit test-integration lint accept down clean
+
+.PHONY: eval-prompts eval-grade live demo up fetch replay status chaos bench test test-unit test-integration lint accept down clean
 
 demo: up fetch replay status
 	@echo "Dashboard: http://localhost:3001/d/f1-compare"
@@ -31,6 +32,13 @@ live: up
 	$(MAKE) fetch DRIVERS=all
 	SESSION_KEY=$(SESSION) $(COMPOSE) up -d --wait --force-recreate web
 	@echo "Pit wall: http://localhost:8050"
+
+# Agent evaluation without an API: write prompts, paste them into chats, grade the replies
+eval-prompts: .venv
+	SESSION_KEY=$(SESSION) .venv/bin/python -m f1tp.agent.evaluate prompts
+
+eval-grade: .venv
+	SESSION_KEY=$(SESSION) .venv/bin/python -m f1tp.agent.evaluate grade
 
 # Phase 1 acceptance: replaying twice must not change row counts
 accept: up fetch

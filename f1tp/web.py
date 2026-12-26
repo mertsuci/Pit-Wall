@@ -18,6 +18,7 @@ from psycopg.rows import dict_row
 from pydantic import BaseModel
 
 from f1tp import config, controller, queries, status
+from f1tp.agent import brief, calls, tools, watch
 from f1tp.kafka_util import ensure_topics
 from f1tp.replay import load_events
 
@@ -135,6 +136,7 @@ class State:
     replay: controller.Replay
     pipeline: Pipeline
     track: list
+    screen: dict | None = None  # what the agent last asked to show
     ready = False
 
 
@@ -223,6 +225,81 @@ def catch(chaser: int, target: int):
     return queries.catch(db(), config.SESSION_KEY, chaser, target, state.replay.total_laps)
 
 
+def show(view: dict) -> None:
+    previous = state.screen["seq"] if state.screen else 0
+    state.screen = view | {"seq": previous + 1}
+
+
+def agent_context(model: str = "unknown") -> tools.Context:
+    replay = state.replay
+    if replay.busy:
+        raise HTTPException(409, "the replay is moving; try again in a moment")
+    conn, clock = db(), replay.clock
+    flag = queries.chequered_flag(conn, config.SESSION_KEY)
+    # the last cars cross the line within about 100 s of the winner
+    finished = clock >= replay.last or (flag is not None and clock > flag + 100)
+    return tools.Context(conn, config.SESSION_KEY, clock, replay.total_laps, finished, model, show)
+
+
+class ToolCall(BaseModel):
+    arguments: dict = {}
+    model: str = "unknown"
+
+
+class Answer(BaseModel):
+    text: str
+    model: str
+
+
+@app.get("/api/state")
+def replay_state():
+    return state.replay.state()
+
+
+@app.get("/api/agent/tools")
+def agent_tools():
+    return [
+        {"name": name, "description": t.description, "input_schema": t.input_schema()}
+        for name, t in tools.TOOLS.items()
+    ]
+
+
+@app.post("/api/agent/tools/{name}")
+def agent_tool(name: str, call: ToolCall):
+    try:
+        return tools.run(agent_context(call.model), name, call.arguments)
+    except tools.ToolError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.get("/api/agent/feed")
+def agent_feed(driver: int):
+    ctx = agent_context()
+    return {
+        "alerts": watch.alerts(ctx.conn, ctx.session, driver),
+        "calls": calls.log(ctx.conn, ctx.session, ctx.clock, ctx.finished),
+        "scorecard": tools.scorecard(ctx),
+    }
+
+
+@app.get("/api/agent/prompt")
+def agent_prompt(driver: str, question: str):
+    try:
+        return {"prompt": brief.prompt(agent_context(), driver.upper(), question[:1000])}
+    except tools.ToolError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.post("/api/agent/answer")
+def agent_answer(answer: Answer):
+    """An answer pasted back from a chat window; it passes the same checks as a tool call."""
+    try:
+        call = brief.read_json(answer.text)
+        return tools.radio_call(agent_context(answer.model or "unknown"), **call)
+    except (calls.BadCall, tools.ToolError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
 def snapshot(selected: list[int]) -> dict:
     conn, session = db(), config.SESSION_KEY
     started = time.perf_counter()
@@ -235,6 +312,7 @@ def snapshot(selected: list[int]) -> dict:
         "race_control": queries.race_control(conn, session),
         "weather": queries.weather(conn, session),
         "lag": state.pipeline.lag(),
+        "screen": state.screen,
     }
     data["query_ms"] = round((time.perf_counter() - started) * 1000, 1)
     return data

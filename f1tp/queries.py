@@ -61,6 +61,15 @@ def race_control(conn, session: int) -> list[dict]:
     ).fetchall()
 
 
+def chequered_flag(conn, session: int) -> float | None:
+    row = conn.execute(
+        """SELECT extract(epoch FROM min(ts))::double precision AS at FROM race_control
+           WHERE session_key = %s AND flag = 'CHEQUERED'""",
+        [session],
+    ).fetchone()
+    return row["at"]
+
+
 def weather(conn, session: int) -> dict | None:
     return conn.execute(
         """SELECT air_temperature, track_temperature, rainfall FROM weather

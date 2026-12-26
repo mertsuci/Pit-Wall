@@ -21,7 +21,28 @@ export type Snapshot = {
   cars: { driver_number: number; x: number; y: number }[];
   traces: Record<string, Sample[]>; race_control: Message[];
   weather: { air_temperature: number; track_temperature: number; rainfall: number } | null;
-  lag: number; query_ms: number;
+  lag: number; query_ms: number; screen: Screen | null;
+};
+/** What the agent asked to show; seq grows with every request */
+export type Screen = {
+  seq: number; view: "Live" | "Compare" | "Strategy"; drivers: [number, number];
+  laps: [number | null, number | null];
+};
+export type Alert = {
+  id: string; at: number; lap: number; kind: string; urgency: "high" | "normal" | "info"; text: string;
+};
+export type Call = {
+  id: number; lap: number; driver: string; model: string; recommendation: string; message: string;
+  confidence: number; evidence: { tool: string; fact: string }[];
+  prediction: {
+    type: "finishes_ahead" | "passes_within" | "pits_within";
+    driver: number; other?: number; laps?: number; probability: number;
+  } | null;
+  came_true: boolean | null;
+};
+export type Feed = {
+  alerts: Alert[]; calls: Call[];
+  scorecard: { calls: number; predictions_decided: number; brier: number | null };
 };
 export type Lap = {
   driver_number: number; lap_number: number; lap_duration: number | null;

@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import uPlot from "uplot";
-import { usePoll, type Comparison, type History, type Lap, type Row, type TracePoint } from "../api";
+import { usePoll, type Comparison, type History, type Lap, type Row, type Screen, type TracePoint } from "../api";
 import Chart from "../Chart";
 import DriverPicker from "../DriverPicker";
 import { COLOUR_A, COLOUR_B, lapTime } from "../format";
@@ -8,6 +8,7 @@ import { COLOUR_A, COLOUR_B, lapTime } from "../format";
 type Props = {
   rows: Row[]; history: History | null; selected: number[];
   onSelect: (driver: number, slot: 0 | 1) => void;
+  wanted: Screen | null; // laps the agent asked to show
 };
 /** "last" and "best" follow the replay; a number pins that lap. */
 type Choice = "last" | "best" | number;
@@ -29,8 +30,12 @@ function join(a: TracePoint[], b: TracePoint[], field: "speed" | "throttle" | "b
 
 const metres = (v: number) => `${Math.round(v)} m`;
 
-export default function Compare({ rows, history, selected, onSelect }: Props) {
+export default function Compare({ rows, history, selected, onSelect, wanted }: Props) {
   const [choice, setChoice] = useState<[Choice, Choice]>(["last", "last"]);
+  useEffect(() => {
+    if (wanted) setChoice([wanted.laps[0] ?? "last", wanted.laps[1] ?? "last"]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted?.seq]);
   const lists = selected.map((d) => history?.laps[d] ?? []);
   const [lapA, lapB] = [resolve(lists[0], choice[0]), resolve(lists[1], choice[1])];
   const [a, b] = selected;

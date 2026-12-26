@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { control, useLive, usePoll, type History, type Message, type ReplayState, type Snapshot } from "./api";
 import Compare from "./views/Compare";
+import Engineer from "./views/Engineer";
 import Live from "./views/Live";
 import Strategy from "./views/Strategy";
 
-const VIEWS = ["Live", "Compare", "Strategy"] as const;
+const VIEWS = ["Live", "Compare", "Strategy", "Engineer"] as const;
 type View = (typeof VIEWS)[number];
 const SPEEDS = [1, 2, 5, 10, 30];
 
@@ -73,7 +74,7 @@ export default function App() {
   const [view, setView] = useState<View>(initialView);
   const [selected, setSelected] = useState<number[]>([16, 81]);
   const { data, connected } = useLive(selected);
-  const history = usePoll<History>(view === "Live" ? null : "/api/history");
+  const history = usePoll<History>(view === "Live" || view === "Engineer" ? null : "/api/history");
   const track = usePoll<[number, number][]>("/api/track", 60_000);
 
   const select = useCallback((driver: number, slot: 0 | 1) => {
@@ -94,7 +95,7 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).matches("input, select")) return;
+      if ((e.target as HTMLElement).matches("input, select, textarea")) return;
       if (e.code === "Space") control(data?.replay.playing ? "pause" : "play");
       else if (e.code === "ArrowRight") control("skip", 30);
       else if (e.code === "ArrowLeft") control("skip", -30);
@@ -104,6 +105,20 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [data?.replay.playing]);
+
+  // The agent can open a view; ignore what it showed before this page was loaded
+  const screen = data?.screen ?? null;
+  const shown = useRef<number | null>(null);
+  useEffect(() => {
+    if (!data) return;
+    const seq = screen?.seq ?? 0;
+    if (shown.current !== null && screen && seq !== shown.current) {
+      setSelected(screen.drivers);
+      window.location.hash = screen.view.toLowerCase();
+    }
+    shown.current = seq;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen?.seq, data !== null]);
 
   const open = (v: View) => {
     setView(v);
@@ -126,7 +141,10 @@ export default function App() {
       ) : view === "Live" ? (
         <Live data={data} track={track ?? []} selected={selected} onSelect={select} />
       ) : view === "Compare" ? (
-        <Compare rows={data.tower} history={history} selected={selected} onSelect={select} />
+        <Compare rows={data.tower} history={history} selected={selected} onSelect={select}
+          wanted={screen?.view === "Compare" ? screen : null} />
+      ) : view === "Engineer" ? (
+        <Engineer rows={data.tower} driver={selected[0]} onSelect={select} />
       ) : (
         <Strategy rows={data.tower} history={history} selected={selected} onSelect={select}
           totalLaps={data.replay.total_laps} />

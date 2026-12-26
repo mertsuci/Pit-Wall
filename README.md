@@ -21,6 +21,7 @@ Then open <http://localhost:8050>. The first run downloads one race (2024 Italia
 |---|---|
 | Live | timing tower, rolling telemetry of two drivers, car positions on the circuit, race control |
 | Compare | two laps over distance: time delta, speed, throttle, brake, sector times |
+| Engineer | rule-based alerts for one car, the agent's radio calls with evidence, and whether its predictions came true |
 | Strategy | where a car would rejoin after a stop, laps needed to catch the car ahead, tyre stints, gap history |
 
 Playback: play/pause (space), 1× to 30×, ±30 s (arrow keys), jump to any lap. Rewinding deletes everything later than the new clock from the database, so no view or calculation can see the future. Click a driver in the tower to select A, shift-click for B.
@@ -37,6 +38,12 @@ The strategy figures are plain arithmetic on the data so far, not predictions: p
 | `make bench` | throughput and latency benchmark (about 10 minutes) |
 | `make test` | unit + integration tests (needs Python 3.12+) |
 | `make down` / `make clean` | stop / stop and delete this project's data volumes |
+
+## Race engineer agent
+
+The app exposes 14 tools (race state, tyres, pit window, stop-or-stay, undercut, lap comparison, screen control, decision log) and an MCP server, so an MCP client such as Claude Code can act as race engineer. Code computes every number; the model decides. It cannot move the replay, so it cannot look ahead. Decisions carry a probability that is scored once the replay gets there.
+
+`make eval-prompts` writes prompts with driver names hidden and an answer key; `make eval-grade` scores the replies against two baselines. No model results are published yet. Details (Turkish): [docs/AGENT.md](docs/AGENT.md).
 
 ## Delivery guarantees
 

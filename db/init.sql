@@ -172,3 +172,19 @@ LEFT JOIN LATERAL (
     SELECT count(*) AS stops FROM pit_stops x
     WHERE x.session_key = d.session_key AND x.driver_number = d.driver_number
 ) ps ON true;
+
+-- What the race engineer agent said, when (race time), and on what grounds
+CREATE TABLE IF NOT EXISTS agent_calls (
+    id             bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    session_key    integer          NOT NULL,
+    created_at     timestamptz      NOT NULL DEFAULT now(),
+    at             timestamptz      NOT NULL,  -- replay clock when the call was made
+    lap            smallint         NOT NULL,  -- laps the driver had finished
+    driver_number  smallint         NOT NULL,
+    model          text             NOT NULL,
+    recommendation text             NOT NULL,
+    message        text             NOT NULL,
+    confidence     double precision NOT NULL,
+    evidence       jsonb            NOT NULL,
+    prediction     jsonb
+);

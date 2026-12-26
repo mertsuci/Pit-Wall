@@ -107,3 +107,26 @@ dd { margin: 0; }
 .stint-row > span { font-weight: 600; }
 .stint-track { position: relative; height: 16px; background: #1a1e25; }
 .stint-track i { position: absolute; top: 0; bottom: 0; font-style: normal; font-size: 10px; font-weight: 700; color: #0d0f12; padding-left: 4px; overflow: hidden; white-space: nowrap; line-height: 16px; }
+
+.engineer { display: grid; grid-template-columns: minmax(260px, 0.8fr) minmax(340px, 1.2fr) minmax(300px, 1fr); gap: 8px; padding: 8px; align-items: start; }
+@media (max-width: 1000px) { .engineer { grid-template-columns: minmax(0, 1fr); } }
+.engineer .messages ul { max-height: calc(100vh - 110px); }
+.messages li.urgent { border-left: 3px solid #e9c132; padding-left: 7px; }
+.call { padding: 9px 10px; border-bottom: 1px solid var(--line); }
+.call header { display: flex; justify-content: space-between; gap: 10px; }
+.call p { margin: 5px 0; }
+.claim { color: var(--muted); }
+.claim .yes { color: #3fb950; }
+.claim .no { color: #ff7b72; }
+.call summary { color: var(--muted); cursor: pointer; }
+.call dl { display: block; padding: 4px 0 0; }
+.call dl div { padding: 3px 0; }
+.ask .body { display: grid; gap: 8px; padding: 10px; }
+.presets { display: grid; gap: 4px; }
+.presets button { text-align: left; height: auto; padding: 5px 9px; color: var(--muted); }
+.presets button.on { color: var(--text); border-color: #6b7280; }
+.primary { background: #e6e8eb; color: #0d0f12; font-weight: 600; }
+button:disabled { opacity: 0.45; cursor: default; }
+textarea { font: inherit; width: 100%; color: inherit; background: #1b1f26; border: 1px solid var(--line); border-radius: 3px; padding: 6px 8px; resize: vertical; }
+input.wide { width: 170px; }
+.ask .note { padding: 0; }
