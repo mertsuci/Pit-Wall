@@ -9,12 +9,16 @@ import os
 import time
 import urllib.error
 import urllib.request
+import uuid
+from pathlib import Path
 
 import anyio
 from mcp import types
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
 
+from f1tp import config
+from f1tp.agent import trace
 from f1tp.agent.brief import WITH_TOOLS
 
 URL = os.getenv("PITWALL_URL", "http://127.0.0.1:8050")
@@ -57,6 +61,21 @@ def request(path: str, body: dict | None = None):
 
 
 seen_until = 0.0  # one server runs per conversation, so this is what the model has seen
+steps: list[dict] = []  # every tool call of this conversation
+TRACE = Path(config.DATA_DIR) / "traces" / f"{uuid.uuid4().hex[:12]}.jsonl"
+
+
+def record(call: dict) -> None:
+    """Keep how the decision was made, for `python -m f1tp.agent.trace`. Contains race data."""
+    line = {
+        "model": MODEL,
+        "call": call,
+        "check": trace.check(call, steps),
+        "steps": trace.recent(steps),
+    }
+    TRACE.parent.mkdir(parents=True, exist_ok=True)
+    with TRACE.open("a") as out:
+        out.write(json.dumps(line) + "\n")
 
 
 def run_tool(name: str, arguments: dict):
@@ -67,6 +86,20 @@ def run_tool(name: str, arguments: dict):
     ok, state = request("/api/state")
     if ok:
         seen_until = max(seen_until, state["clock"])
+    if name == "radio_call":
+        if result[0]:
+            record(arguments)
+    else:
+        clock = state["clock"] if ok else seen_until
+        steps.append(
+            {
+                "tool": name,
+                "arguments": arguments,
+                "ok": result[0],
+                "result": result[1],
+                "clock": clock,
+            }
+        )
     return result
 
 

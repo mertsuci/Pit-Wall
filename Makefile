@@ -8,7 +8,7 @@ COMPOSE = docker compose
 RUN = $(COMPOSE) run --rm
 
 
-.PHONY: eval-prompts eval-grade live demo up fetch replay status chaos bench test test-unit test-integration lint accept down clean
+.PHONY: eval-prompts eval-grade eval-trace live demo up fetch replay status chaos bench test test-unit test-integration lint accept down clean
 
 demo: up fetch replay status
 	@echo "Dashboard: http://localhost:3001/d/f1-compare"
@@ -39,6 +39,10 @@ eval-prompts: .venv
 
 eval-grade: .venv
 	SESSION_KEY=$(SESSION) .venv/bin/python -m f1tp.agent.evaluate grade
+
+# Did the MCP agent's evidence come from its tools? Reads the runs recorded in data/traces
+eval-trace: .venv
+	.venv/bin/python -m f1tp.agent.trace
 
 # Phase 1 acceptance: replaying twice must not change row counts
 accept: up fetch

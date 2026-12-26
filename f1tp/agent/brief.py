@@ -17,6 +17,19 @@ behind it.
 - "No action" is a good call when nothing needs doing.
 - Give honest probabilities: 0.7 should come true seven times in ten."""
 
+# Prompt change under test. Written after the first run on Monza, where the model gave 4-8% to
+# second stops that did happen; tested on another race before it may go into ROLE.
+STOP_ADVICE = """
+
+Before you put a probability on a pit stop, or on a finishing order that depends on one:
+- stop_or_stay is arithmetic without tyre drop-off, traffic or safety cars. A few seconds either \
+way is a near tie, not a reason to be sure.
+- Look at how old the tyres would be at the flag against the longest run anyone has done today, \
+and at whether similar cars have already stopped again.
+- Teams react to each other. Go below 10% or above 90% only when several facts agree."""
+
+VARIANTS = {"base": ROLE, "stops": ROLE + STOP_ADVICE}
+
 WITH_TOOLS = (
     ROLE
     + """

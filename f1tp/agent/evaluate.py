@@ -1,11 +1,12 @@
 """Tests a model on the race without giving it the ending, and without needing an API.
 
-`prompts` stops the replay at several laps and writes one prompt file for each, plus an answer
-key taken from what really happened later. Paste each prompt into a NEW chat (a later prompt
-gives away the answers of an earlier one) and save the reply next to it as lap_NN.answer.json.
+`prompts` stops the replay at five points and writes one prompt file per point and prompt variant
+(see brief.VARIANTS; the race data in both is identical), plus an answer key taken from what
+really happened later. Paste each prompt into a NEW chat (a later prompt gives away the answers of
+an earlier one) and save the reply next to it as lap_NN.<variant>.<run>.answer.json, run = 1, 2...
 `grade` compares the replies with the key and with two baselines.
 
-Files go to DATA_DIR/eval, which is not part of the repository: they contain race data.
+Files go to DATA_DIR/eval/<session>, which is not part of the repository: they contain race data.
 """
 
 import argparse
@@ -22,7 +23,7 @@ from f1tp import config, queries
 from f1tp.agent import brief, calls, tools
 
 URL = "http://127.0.0.1:8050"
-CHECKPOINTS = (12, 20, 28, 36, 44)
+CHECKPOINTS = (0.23, 0.38, 0.53, 0.68, 0.83)  # share of the race; laps 12, 20, 28, 36, 44 of 53
 STATUS_QUO = 0.8  # the "nothing changes" baseline puts this on the current order
 
 
@@ -53,6 +54,11 @@ def settle(reached) -> dict:
 
 def context(conn, state: dict, finished: bool = False) -> tools.Context:
     return tools.Context(conn, config.SESSION_KEY, state["clock"], state["total_laps"], finished)
+
+
+def second(ctx: tools.Context) -> str:
+    """Our car: whoever is second, so there is a rival on both sides."""
+    return [r for r in ctx.tower if not r["retired"]][1]["code"]
 
 
 def questions(ctx: tools.Context) -> list[dict]:
@@ -95,10 +101,10 @@ def questions(ctx: tools.Context) -> list[dict]:
     return out
 
 
-def render(ctx: tools.Context, asked: list[dict]) -> str:
-    ours = [r for r in ctx.tower if not r["retired"]][1]["code"]
+def render(ctx: tools.Context, asked: list[dict], data: str, role: str) -> str:
+    ours = second(ctx)
     lines = "\n".join(f"{q['id']}: {q['text']}" for q in asked)
-    return f"""{brief.ROLE}
+    return f"""{role}
 
 Driver names are replaced by codes. Our car: {ours}
 
@@ -106,7 +112,7 @@ Driver names are replaced by codes. Our car: {ours}
 {lines}
 
 ## Tool results at the replay clock
-{brief.data_section(ctx, ours)}
+{data}
 
 ## Answer format
 Reply with one JSON object and nothing else: {{"answers": {{"q1": 0, "q2": 0, ...}}}}
@@ -120,12 +126,15 @@ def write_prompts(out: Path) -> None:
     post("pause")
     key = {}
     with psycopg.connect(config.DATABASE_URL, autocommit=True, row_factory=dict_row) as conn:
-        for lap in CHECKPOINTS:
+        for lap in (round(share * before["total_laps"]) for share in CHECKPOINTS):
             post("lap", lap)
             ctx = context(conn, settle(lambda s, lap=lap: s["lap"] == lap and not s["playing"]))
             asked = questions(ctx)
             alias = brief.Alias(list(ctx.codes), shift=lap)
-            (out / f"lap_{lap}.prompt.md").write_text(alias.hide(render(ctx, asked)))
+            data = brief.data_section(ctx, second(ctx))
+            for variant, role in brief.VARIANTS.items():
+                text = alias.hide(render(ctx, asked, data, role))
+                (out / f"lap_{lap}.{variant}.prompt.md").write_text(text)
             key[str(lap)] = asked
             print(f"lap {lap}: {len(asked)} questions")
         post("skip", 100_000)
@@ -141,11 +150,11 @@ def write_prompts(out: Path) -> None:
     print(f"wrote prompts and key to {out}; the replay is back at lap {before['lap']}")
 
 
-def grade(key: dict, answers: dict) -> dict:
-    """`answers`: lap -> {question id: number}. A missing answer counts as wrong or as 50%."""
+def grade(key: dict, answers: list[tuple[str, dict]]) -> dict:
+    """`answers`: (lap, {question id: number}) per reply. Missing counts as wrong or as 50%."""
     right = total = missing = 0
-    model, status_quo, coin = [], [], []
-    for lap, given in answers.items():
+    pairs: dict[str, list] = {}  # group -> (model, nothing changes, truth)
+    for lap, given in answers:
         for q in key[lap]:
             value = given.get(q["id"])
             usable = type(value) in (int, float)
@@ -153,47 +162,68 @@ def grade(key: dict, answers: dict) -> dict:
             if q["kind"] == "number":
                 total += 1
                 right += usable and abs(value - q["truth"]) <= q["tolerance"]
-            else:
-                value = min(max(value, 0), 1) if usable else 0.5
-                model.append((value, q["truth"]))
-                status_quo.append((q["baseline"], q["truth"]))
-                coin.append((0.5, q["truth"]))
+                continue
+            value = min(max(value, 0), 1) if usable else 0.5
+            for group in ("all", q["claim"]["type"], f"lap {lap}"):
+                pairs.setdefault(group, []).append((value, q["baseline"], q["truth"]))
+
+    def score(rows, column):
+        return round(calls.brier([(r[column], r[2]) for r in rows]), 3)
+
     return {
+        "replies": len(answers),
         "numbers_right": right,
         "numbers_asked": total,
-        "predictions": len(model),
-        "brier_model": calls.brier(model),
-        "brier_nothing_changes": calls.brier(status_quo),
-        "brier_always_50": calls.brier(coin),
         "missing": missing,
+        "brier": {
+            group: {
+                "predictions": len(rows),
+                "model": score(rows, 0),
+                "nothing_changes": score(rows, 1),
+                "always_50": 0.25,
+            }
+            for group, rows in pairs.items()
+        },
     }
 
 
 def grade_files(out: Path) -> dict:
+    """Per variant. Only laps answered for every variant present count, so scores are comparable."""
+    if not (out / "key.json").exists():
+        raise SystemExit(f"no {out}/key.json; run the prompts step first")
     key = json.loads((out / "key.json").read_text())
-    answers = {}
-    for lap in key:
-        path = out / f"lap_{lap}.answer.json"
-        if path.exists():
-            try:
-                given = brief.read_json(path.read_text()).get("answers")
-            except calls.BadCall as exc:
-                raise SystemExit(f"{path}: {exc}") from exc
-            answers[lap] = given if isinstance(given, dict) else {}
-    if not answers:
-        raise SystemExit(f"no answers yet; save replies as {out}/lap_NN.answer.json")
-    return {"laps_answered": sorted(map(int, answers))} | grade(key, answers)
+    found: dict[str, list[tuple[str, dict]]] = {}
+    for path in sorted(out.glob("lap_*.*.*.answer.json")):
+        lap, variant, _run = path.name.removesuffix(".answer.json").removeprefix("lap_").split(".")
+        if lap not in key:
+            raise SystemExit(f"{path}: lap {lap} is not in the key")
+        try:
+            given = brief.read_json(path.read_text()).get("answers")
+        except calls.BadCall as exc:
+            raise SystemExit(f"{path}: {exc}") from exc
+        found.setdefault(variant, []).append((lap, given if isinstance(given, dict) else {}))
+    if not found:
+        raise SystemExit(f"no answers yet; save replies as {out}/lap_NN.<variant>.1.answer.json")
+    shared = set.intersection(*({lap for lap, _ in replies} for replies in found.values()))
+    return {
+        "laps_compared": sorted(map(int, shared)),
+        "variants": {
+            variant: grade(key, [r for r in replies if r[0] in shared])
+            for variant, replies in found.items()
+        },
+    }
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("step", choices=["prompts", "grade"])
-    parser.add_argument("--dir", type=Path, default=Path(config.DATA_DIR) / "eval")
+    parser.add_argument("--dir", type=Path, default=None)
     args = parser.parse_args()
+    out = args.dir or Path(config.DATA_DIR) / "eval" / str(config.SESSION_KEY)
     if args.step == "prompts":
-        write_prompts(args.dir)
+        write_prompts(out)
     else:
-        json.dump(grade_files(args.dir), sys.stdout, indent=1)
+        json.dump(grade_files(out), sys.stdout, indent=1)
         print()
 
 

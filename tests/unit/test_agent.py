@@ -1,7 +1,9 @@
+import json
+
 import pytest
 
 from f1tp import strategy
-from f1tp.agent import brief, calls, evaluate, tools, watch
+from f1tp.agent import brief, calls, evaluate, tools, trace, watch
 
 CODES = {"AAA": 1, "BBB": 2}
 
@@ -112,13 +114,72 @@ def test_corner_losses_find_the_slow_corner():
     assert corner["b_lost_s"] == 0.2
 
 
+KEY = {"12": [
+    {"id": "q1", "kind": "number", "truth": 5, "tolerance": 0},
+    {"id": "q2", "kind": "probability", "truth": True, "baseline": 0.8,
+     "claim": {"type": "finishes_ahead"}},
+    {"id": "q3", "kind": "probability", "truth": False, "baseline": 0.2,
+     "claim": {"type": "pits_within"}},
+]}  # fmt: skip
+
+
 def test_grading_counts_missing_answers_against_the_model():
-    key = {"12": [
-        {"id": "q1", "kind": "number", "truth": 5, "tolerance": 0},
-        {"id": "q2", "kind": "probability", "truth": True, "baseline": 0.8},
-        {"id": "q3", "kind": "probability", "truth": False, "baseline": 0.2},
-    ]}  # fmt: skip
-    result = evaluate.grade(key, {"12": {"q1": 5, "q2": 1.0}})
+    result = evaluate.grade(KEY, [("12", {"q1": 5, "q2": 1.0})])
     assert (result["numbers_right"], result["numbers_asked"], result["missing"]) == (1, 1, 1)
-    assert result["brier_model"] == pytest.approx(0.125)
-    assert result["brier_nothing_changes"] == pytest.approx(0.04)
+    assert result["brier"]["all"]["model"] == 0.125
+    assert result["brier"]["all"]["nothing_changes"] == 0.04
+    assert result["brier"]["pits_within"]["model"] == 0.25
+
+
+def test_variants_are_compared_on_the_same_laps(tmp_path):
+    key = KEY | {"20": KEY["12"]}
+    (tmp_path / "key.json").write_text(json.dumps(key))
+    reply = json.dumps({"answers": {"q1": 5, "q2": 1, "q3": 0}})
+    for name in ("lap_12.base.1", "lap_12.base.2", "lap_20.base.1", "lap_12.stops.1"):
+        (tmp_path / f"{name}.answer.json").write_text(reply)
+    result = evaluate.grade_files(tmp_path)
+    assert result["laps_compared"] == [12]
+    assert result["variants"]["base"]["replies"] == 2
+    assert result["variants"]["stops"]["replies"] == 1
+
+
+def step(tool, result, ok=True, clock=1000.0):
+    return {"tool": tool, "arguments": {}, "ok": ok, "result": result, "clock": clock}
+
+
+def test_trace_accepts_rounded_numbers_and_finds_invented_ones():
+    steps = [
+        step("race_state", {"laps_done_by_leader": 37}),
+        step("stop_or_stay", {"stay_out_better_by_s": -4.89, "laps_left": 17}),
+        step("alerts", [{"text": "PIA stopped at the end of lap 38; was 5.7 s ahead"}]),
+    ]
+    evidence = [
+        {"tool": "stop_or_stay(LEC)", "fact": "Stopping is 4.9 s better with 17 laps left"},
+        {"tool": "alerts", "fact": "PIA stopped on lap 38 from 5.7 s ahead"},
+        {"tool": "stop_or_stay", "fact": "Stopping gains 5.2 s"},
+        {"tool": "pit_window", "fact": "Rejoins P6"},
+    ]
+    result = trace.check(call(evidence=evidence), steps)
+    assert result["numbers_cited"] == 6
+    assert result["unsupported"] == [
+        {"tool": "stop_or_stay", "number": "5.2"},
+        {"tool": "pit_window", "number": "6"},
+    ]
+    assert result["not_consulted"] == ["tyre_report"]
+
+
+def test_trace_does_not_accept_stale_or_failed_results():
+    report = step("tyre_report", {"tyre_age_laps": 21})
+    evidence = [{"tool": "tyre_report", "fact": "21 laps old"}]
+
+    def unsupported(*steps):
+        return trace.check(call(evidence=evidence), list(steps))["unsupported"]
+
+    assert not unsupported(report, step("race_state", {}))  # order does not matter
+    assert unsupported(report, step("race_state", {}, clock=2000.0))  # the race moved on
+    assert unsupported(report, step("race_state", {}, clock=100.0))  # the replay was rewound
+    assert unsupported(step("tyre_report", "21 is not a driver", ok=False))
+
+
+def test_trace_ignores_digits_inside_codes():
+    assert trace.numbers_in("C02 is P4, 0.5 s behind") == {4.0, 0.5}
