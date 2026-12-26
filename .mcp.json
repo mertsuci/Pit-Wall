@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "pitwall": {
+      "command": ".venv/bin/python",
+      "args": ["-m", "f1tp.agent.mcp_server"]
+    }
+  }
+}
