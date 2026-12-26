@@ -147,8 +147,13 @@ def _pits(stops: list[dict]) -> dict[int, set[int]]:
 
 
 def _running_gaps(rows: list[dict]) -> dict[int, float | None]:
-    """Seconds behind the leader; None for lapped cars. Retired cars are left out."""
+    """Seconds behind the leader; None for lapped cars. Retired cars are left out.
+
+    Empty until a lap is finished: before that the source still holds formation-lap gaps.
+    """
     gaps = {}
+    if not any(row["laps_done"] for row in rows):
+        return gaps
     for row in rows:
         if row["retired"]:
             continue

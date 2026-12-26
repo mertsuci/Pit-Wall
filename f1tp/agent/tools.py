@@ -149,7 +149,7 @@ def pit_window(ctx: Context, driver: str) -> dict:
     result = queries.pit_window(ctx.conn, ctx.session, ctx.number(driver))
     rejoin = result["rejoin"]
     if not rejoin:
-        raise ToolError("no gap known for this car (retired or lapped)")
+        raise ToolError("no gap known yet (no lap finished), or the car is retired or lapped")
 
     def car(entry):
         return entry and {"driver": ctx.names[entry["driver"]], "seconds": _r(entry["seconds"])}
