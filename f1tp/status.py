@@ -4,15 +4,34 @@ import argparse
 import time
 
 import psycopg
-from confluent_kafka import Consumer, TopicPartition
+from confluent_kafka import Consumer, KafkaError, KafkaException, TopicPartition
 
 from f1tp import config
+
+# A broker that has just started answers with these until it has loaded the consumer group
+COORDINATOR_NOT_READY = {
+    KafkaError.COORDINATOR_LOAD_IN_PROGRESS,
+    KafkaError.COORDINATOR_NOT_AVAILABLE,
+    KafkaError.NOT_COORDINATOR,
+}
+
+
+def committed(consumer: Consumer, partitions: list[TopicPartition], patience: float = 15):
+    """Committed offsets, retrying for up to `patience` seconds while the group is loading."""
+    deadline = time.monotonic() + patience
+    while True:
+        try:
+            return consumer.committed(partitions, timeout=10)
+        except KafkaException as exc:
+            if exc.args[0].code() not in COORDINATOR_NOT_READY or time.monotonic() > deadline:
+                raise
+        time.sleep(0.2)
 
 
 def lag(consumer: Consumer, topic: str) -> int:
     partitions = [TopicPartition(topic, p) for p in range(config.PARTITIONS)]
     total = 0
-    for tp in consumer.committed(partitions, timeout=10):
+    for tp in committed(consumer, partitions):
         _, high = consumer.get_watermark_offsets(tp, timeout=10)
         total += high - max(tp.offset, 0)
     return total
